@@ -8,6 +8,7 @@ import ProgressBar from "@/components/ProgressBar";
 import ResultsTable from "@/components/ResultsTable";
 import ThemeToggle from "@/components/ThemeToggle";
 import { ImportResult, ImportStep } from "@/lib/types";
+import { useAuth, UserButton } from "@clerk/nextjs";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
@@ -18,6 +19,7 @@ export default function Home() {
   const [rows, setRows] = useState<Record<string, string>[]>([]);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { getToken } = useAuth();
 
   function handleFileSelected(selectedFile: File) {
     setError(null);
@@ -54,8 +56,11 @@ export default function Home() {
       const formData = new FormData();
       formData.append("file", file);
 
+      const token = await getToken();
+
       const res = await fetch(`${API_URL}/api/import`, {
         method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData,
       });
 
@@ -98,7 +103,10 @@ export default function Home() {
             Upload any lead export and let AI map it to your CRM fields.
           </p>
         </div>
-        <ThemeToggle />
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <UserButton />
+        </div>
       </div>
 
       {error && (
