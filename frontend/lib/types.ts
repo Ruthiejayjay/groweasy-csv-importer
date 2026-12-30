@@ -23,6 +23,7 @@ export interface SkippedRecord {
 }
 
 export interface ImportResult {
+  importId?: string;
   imported: CrmRecord[];
   skipped: SkippedRecord[];
   totalImported: number;
