@@ -2,21 +2,47 @@
 
 import { useState } from "react";
 import Papa from "papaparse";
+import { useAuth, UserButton } from "@clerk/nextjs";
 import UploadZone from "@/components/UploadZone";
 import PreviewTable from "@/components/PreviewTable";
 import ProgressBar from "@/components/ProgressBar";
 import ResultsTable from "@/components/ResultsTable";
 import ThemeToggle from "@/components/ThemeToggle";
-import { ImportResult, ImportStep } from "@/lib/types";
-import { useAuth, UserButton } from "@clerk/nextjs";
+import { ImportResult, ImportStep, SchemaMode } from "@/lib/types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const RAW_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+const API_URL = RAW_API_URL.replace(/\/+$/, "").replace(/\/api$/, "");
+
+const MODE_OPTIONS: { id: SchemaMode; label: string; hint: string }[] = [
+  {
+    id: "auto",
+    label: "Auto-Clean (Any CSV)",
+    hint: "Preserve & clean file's own columns",
+  },
+  {
+    id: "crm_leads",
+    label: "CRM Leads",
+    hint: "Map to universal contact fields",
+  },
+  {
+    id: "ecommerce_orders",
+    label: "E-commerce Orders",
+    hint: "Standardize order exports",
+  },
+  {
+    id: "product_inventory",
+    label: "Product Inventory",
+    hint: "Clean SKU & stock sheets",
+  },
+];
 
 export default function Home() {
   const [step, setStep] = useState<ImportStep>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<Record<string, string>[]>([]);
+  const [schemaMode, setSchemaMode] = useState<SchemaMode>("auto");
+  const [deduplicate, setDeduplicate] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { getToken } = useAuth();
@@ -55,6 +81,8 @@ export default function Home() {
     try {
       const formData = new FormData();
       formData.append("file", file);
+      formData.append("schemaMode", schemaMode);
+      formData.append("deduplicate", String(deduplicate));
 
       const token = await getToken();
 
@@ -67,7 +95,7 @@ export default function Home() {
       if (!res.ok) {
         const body = await res
           .json()
-          .catch(() => ({ message: "Import failed" }));
+          .catch(() => ({ message: `Import failed (HTTP ${res.status})` }));
         throw new Error(body.message || `Server responded with ${res.status}`);
       }
 
@@ -89,18 +117,19 @@ export default function Home() {
     setFile(null);
     setHeaders([]);
     setRows([]);
+    setResult(null);
     setError(null);
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-5xl mx-auto px-4 py-10">
       <div className="flex items-start justify-between mb-7">
         <div>
           <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">
-            GrowEasy CSV importer
+            RowCraft
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Upload any lead export and let AI map it to your CRM fields.
+            Upload any CSV file and let AI clean, normalize, and structure it.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -122,7 +151,38 @@ export default function Home() {
 
         {step === "preview" && (
           <>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap gap-2">
+                {MODE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSchemaMode(opt.id)}
+                    title={opt.hint}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      schemaMode === opt.id
+                        ? "border-indigo-600 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300"
+                        : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deduplicate}
+                  onChange={(e) => setDeduplicate(e.target.checked)}
+                  className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                Remove duplicate rows
+              </label>
+            </div>
+
             <PreviewTable headers={headers} rows={rows} />
+
             <div className="flex justify-end gap-3 mt-5">
               <button
                 onClick={handleReset}
@@ -134,7 +194,7 @@ export default function Home() {
                 onClick={handleConfirm}
                 className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
               >
-                Confirm &amp; import {rows.length} rows
+                Clean &amp; import {rows.length} rows
               </button>
             </div>
           </>
