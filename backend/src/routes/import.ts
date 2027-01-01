@@ -1,12 +1,13 @@
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
 import { getAuth } from "@clerk/express";
-import { parseCsv, batchRows, RowBatch } from "../services/csvService";
-import { extractBatch, ExtractedRecord } from "../services/aiExtractionService";
-import { validateAndSplit, SkippedRecord } from "../services/validationService";
-import { withRetry, runWithConcurrency } from "../utils/batchRetry";
+import { parseCsv } from "../services/csvService";
+import { planTransformation } from "../services/aiPlannerService";
+import { applyTransformPlan } from "../services/transformEngine";
+import { withRetry } from "../utils/batchRetry";
 import { AppError, ErrorCode } from "../utils/errors";
 import { ImportResult } from "../types/importResult";
+import { ImportOptions, SCHEMA_PRESETS, SchemaMode } from "../types/schema";
 import { requireAuth } from "../middleware/requireAuth";
 import { saveImport } from "../db/importRepository";
 
@@ -32,9 +33,33 @@ const upload = multer({
 
 const router = Router();
 
-const BATCH_SIZE = Number(process.env.BATCH_SIZE) || 25;
-const BATCH_CONCURRENCY = Number(process.env.BATCH_CONCURRENCY) || 4;
-const BATCH_MAX_RETRIES = Number(process.env.BATCH_MAX_RETRIES) || 3;
+const VALID_MODES = new Set<SchemaMode>([
+  "auto",
+  "crm_leads",
+  "ecommerce_orders",
+  "product_inventory",
+  "custom",
+]);
+
+function parseStringArray(raw: unknown): string[] | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.map((v) => String(v).trim()).filter(Boolean);
+    }
+  } catch {
+    return raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return undefined;
+}
+
+router.get("/presets", (_req, res) => {
+  res.json({ presets: SCHEMA_PRESETS });
+});
 
 router.post(
   "/import",
@@ -54,63 +79,69 @@ router.post(
         );
       }
 
+      const rawMode = String(req.body?.schemaMode || "auto") as SchemaMode;
+      const schemaMode: SchemaMode = VALID_MODES.has(rawMode) ? rawMode : "auto";
+
+      const options: ImportOptions = {
+        schemaMode,
+        customColumns: parseStringArray(req.body?.customColumns),
+        requiredFields: parseStringArray(req.body?.requiredFields),
+        deduplicate: req.body?.deduplicate === "true",
+      };
+
       const startedAt = Date.now();
       const csvText = req.file.buffer.toString("utf-8");
       const rows = parseCsv(csvText);
-      const batches: RowBatch[] = batchRows(rows, BATCH_SIZE);
 
-      const result: ImportResult = {
-        imported: [],
-        skipped: [],
-        totalImported: 0,
-        totalSkipped: 0,
+      // 1 single Gemini call to design the transformation plan
+      const plan = await withRetry(
+        () => planTransformation(rows, options),
+        2,
+      );
+
+      // Deterministic, instant transformation across all rows
+      const { imported, skipped, cellsCleaned } = applyTransformPlan(
+        rows,
+        plan,
+        options,
+      );
+
+      const durationMs = Date.now() - startedAt;
+      const aiSummary = {
+        detectedDomain: plan.detectedDomain,
+        summary: plan.summary,
+        issuesDetected: plan.issuesDetected || [],
       };
-
-      await runWithConcurrency(batches, BATCH_CONCURRENCY, async (batch) => {
-        try {
-          const extracted: ExtractedRecord[] = await withRetry(
-            () => extractBatch(batch.rows, batch.rowNumbers),
-            BATCH_MAX_RETRIES,
-          );
-
-          const { imported, skipped } = validateAndSplit(
-            extracted,
-            batch.rows,
-            batch.rowNumbers,
-          );
-          result.imported.push(...imported);
-          result.skipped.push(...skipped);
-        } catch (err) {
-          const reason =
-            err instanceof Error
-              ? err.message
-              : "AI extraction failed for this batch";
-          const batchSkipped: SkippedRecord[] = batch.rowNumbers.map(
-            (rowNum, idx) => ({
-              row: rowNum,
-              reason: `Batch processing failed: ${reason}`,
-              raw: batch.rows[idx],
-            }),
-          );
-          result.skipped.push(...batchSkipped);
-        }
-      });
-
-      result.totalImported = result.imported.length;
-      result.totalSkipped = result.skipped.length;
 
       const importId = await saveImport({
         userId,
         fileName: req.file.originalname,
         fileSize: req.file.size,
         rawCsv: csvText,
+        schemaMode,
+        columns: plan.columns,
+        aiSummary,
         totalRows: rows.length,
-        imported: result.imported,
-        skipped: result.skipped,
-        durationMs: Date.now() - startedAt,
+        imported,
+        skipped,
+        cellsCleaned,
+        durationMs,
       });
 
-      result.importId = importId;
+      const result: ImportResult = {
+        importId,
+        fileName: req.file.originalname,
+        schemaMode,
+        columns: plan.columns,
+        aiSummary,
+        imported,
+        skipped,
+        totalRows: rows.length,
+        totalImported: imported.length,
+        totalSkipped: skipped.length,
+        cellsCleaned,
+        durationMs,
+      };
 
       res.json(result);
     } catch (err) {
