@@ -7,12 +7,21 @@ export const SCHEMA_SQL = `
     file_name TEXT NOT NULL,
     file_size INTEGER NOT NULL,
     raw_csv TEXT NOT NULL,
+    schema_mode TEXT NOT NULL DEFAULT 'auto',
+    target_columns JSONB NOT NULL DEFAULT '[]'::jsonb,
+    ai_summary JSONB,
     total_rows INTEGER NOT NULL,
     total_imported INTEGER NOT NULL,
     total_skipped INTEGER NOT NULL,
+    cells_cleaned INTEGER NOT NULL DEFAULT 0,
     duration_ms INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+
+  ALTER TABLE imports ADD COLUMN IF NOT EXISTS schema_mode TEXT NOT NULL DEFAULT 'auto';
+  ALTER TABLE imports ADD COLUMN IF NOT EXISTS target_columns JSONB NOT NULL DEFAULT '[]'::jsonb;
+  ALTER TABLE imports ADD COLUMN IF NOT EXISTS ai_summary JSONB;
+  ALTER TABLE imports ADD COLUMN IF NOT EXISTS cells_cleaned INTEGER NOT NULL DEFAULT 0;
 
   CREATE INDEX IF NOT EXISTS idx_imports_user_created
     ON imports (user_id, created_at DESC);
@@ -23,26 +32,12 @@ export const SCHEMA_SQL = `
     row_number INTEGER,
     status TEXT NOT NULL CHECK (status IN ('imported', 'skipped')),
     skip_reason TEXT,
-
-    created_at_lead TEXT,
-    name TEXT,
-    email TEXT,
-    country_code TEXT,
-    mobile_without_country_code TEXT,
-    company TEXT,
-    city TEXT,
-    state TEXT,
-    country TEXT,
-    lead_owner TEXT,
-    crm_status TEXT,
-    crm_note TEXT,
-    data_source TEXT,
-    possession_time TEXT,
-    description TEXT,
-
+    cleaned_data JSONB,
     raw_data JSONB,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+
+  ALTER TABLE import_rows ADD COLUMN IF NOT EXISTS cleaned_data JSONB;
 
   CREATE INDEX IF NOT EXISTS idx_import_rows_import_id
     ON import_rows (import_id);
