@@ -15,6 +15,12 @@ const isLocal =
 export const pool = new Pool({
   connectionString,
   ssl: isLocal ? false : { rejectUnauthorized: false },
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+});
+
+pool.on("error", (err) => {
+  console.warn("Idle PostgreSQL client closed:", err.message);
 });
 
 export async function initDb(): Promise<void> {
