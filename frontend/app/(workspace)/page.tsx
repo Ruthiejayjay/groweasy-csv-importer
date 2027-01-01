@@ -2,22 +2,20 @@
 
 import { useState } from "react";
 import Papa from "papaparse";
-import { useAuth, UserButton } from "@clerk/nextjs";
+import { useAuth } from "@clerk/nextjs";
+import StepIndicator from "@/components/StepIndicator";
 import UploadZone from "@/components/UploadZone";
 import PreviewTable from "@/components/PreviewTable";
 import ProgressBar from "@/components/ProgressBar";
 import ResultsTable from "@/components/ResultsTable";
-import ThemeToggle from "@/components/ThemeToggle";
+import { apiFetch } from "@/lib/api";
 import { ImportResult, ImportStep, SchemaMode } from "@/lib/types";
-
-const RAW_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-const API_URL = RAW_API_URL.replace(/\/+$/, "").replace(/\/api$/, "");
 
 const MODE_OPTIONS: { id: SchemaMode; label: string; hint: string }[] = [
   {
     id: "auto",
     label: "Auto-Clean (Any CSV)",
-    hint: "Preserve & clean file's own columns",
+    hint: "Preserve and clean the file's own columns",
   },
   {
     id: "crm_leads",
@@ -32,11 +30,11 @@ const MODE_OPTIONS: { id: SchemaMode; label: string; hint: string }[] = [
   {
     id: "product_inventory",
     label: "Product Inventory",
-    hint: "Clean SKU & stock sheets",
+    hint: "Clean SKU and stock sheets",
   },
 ];
 
-export default function Home() {
+export default function NewImportPage() {
   const [step, setStep] = useState<ImportStep>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [headers, setHeaders] = useState<string[]>([]);
@@ -85,21 +83,12 @@ export default function Home() {
       formData.append("deduplicate", String(deduplicate));
 
       const token = await getToken();
+      const data = await apiFetch<ImportResult>(
+        "/api/import",
+        { method: "POST", body: formData },
+        token,
+      );
 
-      const res = await fetch(`${API_URL}/api/import`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const body = await res
-          .json()
-          .catch(() => ({ message: `Import failed (HTTP ${res.status})` }));
-        throw new Error(body.message || `Server responded with ${res.status}`);
-      }
-
-      const data: ImportResult = await res.json();
       setResult(data);
       setStep("results");
     } catch (err) {
@@ -122,100 +111,114 @@ export default function Home() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10">
-      <div className="flex items-start justify-between mb-7">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-50">
-            RowCraft
-          </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Upload any CSV file and let AI clean, normalize, and structure it.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
-          <UserButton />
-        </div>
-      </div>
+    <div className="space-y-6">
+      <StepIndicator currentStep={step} />
 
       {error && (
-        <div className="mb-4 bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 text-sm rounded-lg px-4 py-3">
+        <div
+          role="alert"
+          className="rounded-[4px] border border-rust/30 bg-rust-tint px-4 py-3 text-[13px] text-rust"
+        >
           {error}
         </div>
       )}
 
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-6">
+      <section className="rounded-[6px] border border-hairline bg-surface p-6 lg:p-7">
         {step === "upload" && (
-          <UploadZone onFileSelected={handleFileSelected} />
+          <UploadZone
+            onFileSelected={handleFileSelected}
+            onError={(msg) => setError(msg)}
+          />
         )}
 
         {step === "preview" && (
-          <>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex flex-wrap gap-2">
-                {MODE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setSchemaMode(opt.id)}
-                    title={opt.hint}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                      schemaMode === opt.id
-                        ? "border-indigo-600 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300"
-                        : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline pb-4">
+              <div className="space-y-1">
+                <p className="font-mono text-xs font-medium text-ink">
+                  {file?.name}
+                </p>
+                <p className="text-xs text-ink-muted">
+                  {rows.length.toLocaleString()} rows &middot; {headers.length}{" "}
+                  detected columns
+                </p>
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={deduplicate}
                   onChange={(e) => setDeduplicate(e.target.checked)}
-                  className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                  className="h-3.5 w-3.5 rounded-[3px] border-border-strong accent-pine"
                 />
                 Remove duplicate rows
               </label>
             </div>
 
+            <div className="space-y-2">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                Target Schema
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {MODE_OPTIONS.map((opt) => {
+                  const active = schemaMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSchemaMode(opt.id)}
+                      title={opt.hint}
+                      className={`rounded-[4px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? "border-ink bg-ink text-ink-inverse"
+                          : "border-hairline bg-canvas text-ink-secondary hover:bg-subtle hover:text-ink"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <PreviewTable headers={headers} rows={rows} />
 
-            <div className="flex justify-end gap-3 mt-5">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
               <button
+                type="button"
                 onClick={handleReset}
-                className="px-5 py-2.5 text-sm font-semibold rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="rounded-[4px] border border-border-strong bg-surface px-4 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors cursor-pointer"
               >
                 Choose a different file
               </button>
               <button
+                type="button"
                 onClick={handleConfirm}
-                className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                className="rounded-[4px] bg-ink px-4 py-2 text-[13px] font-medium text-ink-inverse hover:opacity-90 transition-opacity cursor-pointer"
               >
-                Clean &amp; import {rows.length} rows
+                Clean &amp; import {rows.length.toLocaleString()} rows
               </button>
             </div>
-          </>
+          </div>
         )}
 
         {step === "processing" && <ProgressBar rowCount={rows.length} />}
 
         {step === "results" && result && (
-          <>
+          <div className="space-y-5">
             <ResultsTable result={result} />
-            <div className="flex justify-end mt-5">
+            <div className="flex justify-end">
               <button
+                type="button"
                 onClick={handleReset}
-                className="px-5 py-2.5 text-sm font-semibold rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="rounded-[4px] border border-border-strong bg-surface px-4 py-2 text-[13px] font-medium text-ink hover:bg-subtle transition-colors cursor-pointer"
               >
                 Import another file
               </button>
             </div>
-          </>
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,10 +1,25 @@
 import type { Metadata } from "next";
+import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 
+const ibmPlexSans = IBM_Plex_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-ibm-plex-sans",
+  display: "swap",
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-ibm-plex-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "RowCraft — AI CSV Importer",
-  description: "AI-powered CSV-to-CRM mapping and lead management workspace",
+  title: "RowCraft",
+  description: "Clean, normalize, and structure any CSV file.",
 };
 
 const themeInitScript = `
@@ -23,11 +38,17 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider>
-      <html lang="en" suppressHydrationWarning>
+      <html
+        lang="en"
+        suppressHydrationWarning
+        className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
+      >
         <head>
           <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         </head>
-        <body className="min-h-full flex flex-col">{children}</body>
+        <body className="min-h-screen flex flex-col bg-canvas text-ink font-sans antialiased">
+          {children}
+        </body>
       </html>
     </ClerkProvider>
   );

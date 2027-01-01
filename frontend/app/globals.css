@@ -3,24 +3,72 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-canvas: #f5f3ee;
+  --bg-surface: #fdfcfa;
+  --bg-subtle: #efece6;
+  --bg-active: #e9e5dc;
+
+  --border-hairline: #ddd8ce;
+  --border-row: #ebe7df;
+  --border-strong: #bdb6a8;
+
+  --ink-primary: #181715;
+  --ink-secondary: #524f49;
+  --ink-muted: #767168;
+  --ink-inverse: #fdfcfa;
+
+  --accent-pine: #14532d;
+  --accent-pine-tint: #eaf2ec;
+  --accent-rust: #991b1b;
+  --accent-rust-tint: #f9ecea;
 }
 
 .dark {
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  --bg-canvas: #121210;
+  --bg-surface: #1b1a17;
+  --bg-subtle: #24231f;
+  --bg-active: #2e2c27;
+
+  --border-hairline: #34312b;
+  --border-row: #272520;
+  --border-strong: #4a463e;
+
+  --ink-primary: #f5f3ee;
+  --ink-secondary: #c9c4ba;
+  --ink-muted: #989286;
+  --ink-inverse: #121210;
+
+  --accent-pine: #6ee7b7;
+  --accent-pine-tint: #132a20;
+  --accent-rust: #fca5a5;
+  --accent-rust-tint: #2d1717;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-active: var(--bg-active);
+
+  --color-hairline: var(--border-hairline);
+  --color-row-divider: var(--border-row);
+  --color-border-strong: var(--border-strong);
+
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-inverse: var(--ink-inverse);
+
+  --color-pine: var(--accent-pine);
+  --color-pine-tint: var(--accent-pine-tint);
+  --color-rust: var(--accent-rust);
+  --color-rust-tint: var(--accent-rust-tint);
+
+  --font-sans: var(--font-ibm-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
 }
