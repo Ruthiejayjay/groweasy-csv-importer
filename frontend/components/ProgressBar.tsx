@@ -18,16 +18,19 @@ export default function ProgressBar({ rowCount }: ProgressBarProps) {
 
   return (
     <div className="text-center py-16">
-      <h3 className="text-base font-semibold text-gray-900 dark:text-gray-50">
-        Mapping your CSV to GrowEasy CRM fields...
+      <h3 className="text-[15px] font-semibold text-ink">
+        Analyzing and cleaning your CSV...
       </h3>
-      <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-        Processing {rowCount} rows in batches. This can take a moment for larger
-        files.
+      <p className="text-[13px] text-ink-secondary mt-1.5">
+        Designing a schema plan and normalizing{" "}
+        <span className="font-mono font-medium text-ink">
+          {rowCount.toLocaleString()}
+        </span>{" "}
+        rows.
       </p>
-      <div className="w-full max-w-md mx-auto h-2 rounded-full bg-gray-200 dark:bg-gray-700 mt-5 overflow-hidden">
+      <div className="w-full max-w-md mx-auto h-1.5 rounded-[2px] bg-subtle mt-5 overflow-hidden">
         <div
-          className="h-full bg-indigo-600 transition-all duration-300 ease-out"
+          className="h-full bg-pine transition-all duration-300 ease-out"
           style={{ width: `${width}%` }}
         />
       </div>

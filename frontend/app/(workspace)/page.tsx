@@ -5,10 +5,12 @@ import Papa from "papaparse";
 import { useAuth } from "@clerk/nextjs";
 import StepIndicator from "@/components/StepIndicator";
 import UploadZone from "@/components/UploadZone";
+import SampleCsvDirectory from "@/components/SampleCsvDirectory";
 import PreviewTable from "@/components/PreviewTable";
 import ProgressBar from "@/components/ProgressBar";
 import ResultsTable from "@/components/ResultsTable";
 import { apiFetch } from "@/lib/api";
+import { createSampleCsvFile, SampleCsv } from "@/lib/sampleCsvs";
 import { ImportResult, ImportStep, SchemaMode } from "@/lib/types";
 
 const MODE_OPTIONS: { id: SchemaMode; label: string; hint: string }[] = [
@@ -33,6 +35,12 @@ const MODE_OPTIONS: { id: SchemaMode; label: string; hint: string }[] = [
     hint: "Clean SKU and stock sheets",
   },
 ];
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function NewImportPage() {
   const [step, setStep] = useState<ImportStep>("upload");
@@ -71,6 +79,12 @@ export default function NewImportPage() {
     });
   }
 
+  function handleLoadSample(sample: SampleCsv) {
+    setSchemaMode(sample.schemaMode);
+    setDeduplicate(Boolean(sample.recommendedDeduplicate));
+    handleFileSelected(createSampleCsvFile(sample));
+  }
+
   async function handleConfirm() {
     if (!file) return;
     setStep("processing");
@@ -106,6 +120,8 @@ export default function NewImportPage() {
     setFile(null);
     setHeaders([]);
     setRows([]);
+    setSchemaMode("auto");
+    setDeduplicate(false);
     setResult(null);
     setError(null);
   }
@@ -138,9 +154,10 @@ export default function NewImportPage() {
                 <p className="font-mono text-xs font-medium text-ink">
                   {file?.name}
                 </p>
-                <p className="text-xs text-ink-muted">
+                <p className="font-mono text-[11px] text-ink-muted">
+                  {file ? `${formatFileSize(file.size)} · ` : ""}
                   {rows.length.toLocaleString()} rows &middot; {headers.length}{" "}
-                  detected columns
+                  columns
                 </p>
               </div>
 
@@ -219,6 +236,10 @@ export default function NewImportPage() {
           </div>
         )}
       </section>
+
+      {step === "upload" && (
+        <SampleCsvDirectory onSelectSample={handleLoadSample} />
+      )}
     </div>
   );
 }
